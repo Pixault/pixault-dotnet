@@ -105,6 +105,36 @@ public sealed class PixaultAdminClient : IPixaultAdminClient
         return await response.Content.ReadFromJsonAsync<ImageMetadataDto>(ct);
     }
 
+    public async Task<ImageMetadataDto> SaveRenditionAsync(
+        string imageId, RenditionSave save, string? project = null, CancellationToken ct = default)
+    {
+        var p = project ?? Project;
+        var response = await _http.PostAsJsonAsync(
+            $"/api/{p}/{imageId}/renditions", save, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ImageMetadataDto>(ct)
+            ?? throw new InvalidOperationException("Invalid rendition response.");
+    }
+
+    public async Task SetDeliveryLockAsync(
+        string imageId, string transformName, string? project = null, CancellationToken ct = default)
+    {
+        var p = project ?? Project;
+        var response = await _http.PutAsJsonAsync(
+            $"/api/{p}/{imageId}/delivery-lock",
+            new SetDeliveryLockSave { TransformName = transformName }, ct);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task ClearDeliveryLockAsync(
+        string imageId, string? project = null, CancellationToken ct = default)
+    {
+        var p = project ?? Project;
+        var response = await _http.DeleteAsync(
+            $"/api/{p}/{imageId}/delivery-lock", ct);
+        response.EnsureSuccessStatusCode();
+    }
+
     // ── EPS ──────────────────────────────────────────────────────
 
     public async Task<List<DerivedAssetDto>> GetDerivedAssetsAsync(string imageId, string? project = null, CancellationToken ct = default)
@@ -351,6 +381,21 @@ public sealed class NamedTransformSave
     public Dictionary<string, Dictionary<string, string>>? Plugins { get; set; }
     public HashSet<string>? LockedPlugins { get; set; }
     public HashSet<string>? LockedParameters { get; set; }
+}
+
+public sealed class RenditionSave
+{
+    public required string Transformations { get; init; }
+    public string Format { get; init; } = "webp";
+    public string? Name { get; init; }
+    public string? Description { get; init; }
+    public string? Folder { get; init; }
+    public bool Lock { get; init; } = true;
+}
+
+public sealed class SetDeliveryLockSave
+{
+    public required string TransformName { get; init; }
 }
 
 public sealed class WatermarkDto

@@ -31,6 +31,15 @@ public interface IPixaultAdminClient
 
     Task<ImageMetadataDto?> StripExifAsync(string imageId, string? project = null, CancellationToken ct = default);
 
+    Task<ImageMetadataDto> SaveRenditionAsync(
+        string imageId, RenditionSave save, string? project = null, CancellationToken ct = default);
+
+    Task SetDeliveryLockAsync(
+        string imageId, string transformName, string? project = null, CancellationToken ct = default);
+
+    Task ClearDeliveryLockAsync(
+        string imageId, string? project = null, CancellationToken ct = default);
+
     // ── EPS ──────────────────────────────────────────────────────
     Task<List<DerivedAssetDto>> GetDerivedAssetsAsync(string imageId, string? project = null, CancellationToken ct = default);
 

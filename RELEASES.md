@@ -14,6 +14,14 @@ How a release actually happens in this repo, as of 2026-09-09:
 
 ---
 
+## 1.7.0
+
+**Added**
+
+- Added authenticated rendition copying that flattens a raster transform into a new Pixault image.
+- Added image delivery-lock operations for server-enforced named transforms.
+- Added rendition and delivery-lock SDK contracts for dashboard and integration use.
+
 ## 1.6.1
 
 **Fixed**
