@@ -53,6 +53,28 @@ var imgTag = images.For("tattoo", "img_01JKABC")
 var pictureTag = images.For("tattoo", "img_01JKABC")
     .Quality(85)
     .ToPictureTag(alt: "Sunset tattoo", widths: [400, 800, 1200]);
+
+// ImageSharp-powered text overlay
+var socialCard = images.For("tattoo", "sunset-beach")
+    .Width(1200)
+    .Height(630)
+    .TextOverlay("Summer Collection")
+    .Build();
+
+// Reusable server-managed creative templates
+var template = images.For("tattoo", "sunset-beach")
+    .Transform("social-launch")
+    .Build();
+
+// Generate an expiring signed URL from trusted server-side code
+var signedUrl = images.For("tattoo", "sunset-beach")
+    .Width(800)
+    .Format("webp")
+    .Sign(TimeSpan.FromMinutes(15))
+    .Build();
+
+var signedVideo = images.VideoUrl(
+    "tattoo", "vid_01JKABC", "video/mp4", TimeSpan.FromMinutes(15));
 ```
 
 ### Upload an image
@@ -72,7 +94,7 @@ Console.WriteLine(result.ImageId);
 | `BaseUrl` | Pixault CDN base URL | `https://img.pixault.io` |
 | `Project` | Default project identifier | — |
 | `ApiKey` | API key for authenticated operations | — |
-| `HmacSecret` | HMAC secret for signed URLs | — |
+| `HmacSecret` | HMAC secret for signed originals, transformed images, responsive variants, and video URLs | — |
 
 ## License
 

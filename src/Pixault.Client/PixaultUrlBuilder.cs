@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace Pixault.Client;
 
 /// <summary>
@@ -25,15 +28,18 @@ public sealed class PixaultUrlBuilder
     private readonly string _baseUrl;
     private readonly string _project;
     private readonly string _publicId;
+    private readonly string? _hmacSecret;
     private readonly List<string> _params = [];
     private string _format = "auto";
     private string? _transform;
+    private long? _expiresAt;
 
-    public PixaultUrlBuilder(string baseUrl, string project, string publicId)
+    public PixaultUrlBuilder(string baseUrl, string project, string publicId, string? hmacSecret = null)
     {
         _baseUrl = baseUrl.TrimEnd('/');
         _project = project;
         _publicId = publicId;
+        _hmacSecret = hmacSecret;
     }
 
     /// <summary>
@@ -86,9 +92,42 @@ public sealed class PixaultUrlBuilder
         return this;
     }
 
+    /// <summary>
+    /// Adds an ImageSharp-powered text overlay. Spaces are encoded as plus signs;
+    /// use a named transform for advanced styling and locked branding templates.
+    /// </summary>
+    public PixaultUrlBuilder TextOverlay(string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var encoded = Uri.EscapeDataString(text).Replace("%20", "+", StringComparison.Ordinal);
+        _params.Add($"creative_{encoded}");
+        return this;
+    }
+
     public PixaultUrlBuilder Format(string fmt)
     {
         _format = fmt.TrimStart('.');
+        return this;
+    }
+
+    /// <summary>
+    /// Signs this URL for a limited duration using the configured HMAC secret.
+    /// </summary>
+    public PixaultUrlBuilder Sign(TimeSpan? validFor = null)
+        => SignUntil(DateTimeOffset.UtcNow.Add(validFor ?? TimeSpan.FromHours(1)));
+
+    /// <summary>
+    /// Signs this URL with a fixed expiration time. Useful for deterministic server-side generation.
+    /// </summary>
+    public PixaultUrlBuilder SignUntil(DateTimeOffset expiresAt)
+    {
+        if (string.IsNullOrWhiteSpace(_hmacSecret))
+            throw new InvalidOperationException(
+                "HmacSecret must be configured before generating a signed URL.");
+        if (expiresAt <= DateTimeOffset.UtcNow)
+            throw new ArgumentOutOfRangeException(nameof(expiresAt), "Signed URL expiration must be in the future.");
+
+        _expiresAt = expiresAt.ToUnixTimeSeconds();
         return this;
     }
 
@@ -126,16 +165,16 @@ public sealed class PixaultUrlBuilder
         if (IsLegacyId(_publicId))
         {
             // Legacy grammar: id first, transform (or "original") last.
-            return allParams.Count == 0
+            return SignUrl(allParams.Count == 0
                 ? $"{_baseUrl}/{_project}/{_publicId}/original.{_format}"
-                : $"{_baseUrl}/{_project}/{_publicId}/{string.Join(",", allParams)}.{_format}";
+                : $"{_baseUrl}/{_project}/{_publicId}/{string.Join(",", allParams)}.{_format}");
         }
 
         // Cloudinary order: transforms are a middle segment; the publicId + ext is the last
         // segment (the human filename). No transform → clean 2-segment URL.
-        return allParams.Count == 0
+        return SignUrl(allParams.Count == 0
             ? $"{_baseUrl}/{_project}/{_publicId}.{_format}"
-            : $"{_baseUrl}/{_project}/{string.Join(",", allParams)}/{_publicId}.{_format}";
+            : $"{_baseUrl}/{_project}/{string.Join(",", allParams)}/{_publicId}.{_format}");
     }
 
     /// <summary>
@@ -149,8 +188,8 @@ public sealed class PixaultUrlBuilder
         var maxWidth = widths.Max();
 
         var srcset = string.Join(", ",
-            widths.OrderBy(w => w).Select(w => $"{VariantUrl(w, "auto")} {w}w"));
-        var src = VariantUrl(maxWidth, "auto");
+            widths.OrderBy(w => w).Select(w => $"{Encode(VariantUrl(w, "auto"))} {w}w"));
+        var src = Encode(VariantUrl(maxWidth, "auto"));
         var cls = cssClass is not null ? $" class=\"{Encode(cssClass)}\"" : "";
 
         return $"<img src=\"{src}\" srcset=\"{srcset}\" sizes=\"{Encode(sizes)}\" alt=\"{Encode(alt)}\" width=\"{maxWidth}\" loading=\"{loading}\" decoding=\"async\"{cls}>";
@@ -170,10 +209,10 @@ public sealed class PixaultUrlBuilder
         var encodedAlt = Encode(alt);
 
         var avifSrcset = string.Join(", ",
-            widths.OrderBy(w => w).Select(w => $"{VariantUrl(w, "avif")} {w}w"));
+            widths.OrderBy(w => w).Select(w => $"{Encode(VariantUrl(w, "avif"))} {w}w"));
         var webpSrcset = string.Join(", ",
-            widths.OrderBy(w => w).Select(w => $"{VariantUrl(w, "webp")} {w}w"));
-        var fallback = VariantUrl(maxWidth, "jpg");
+            widths.OrderBy(w => w).Select(w => $"{Encode(VariantUrl(w, "webp"))} {w}w"));
+        var fallback = Encode(VariantUrl(maxWidth, "jpg"));
 
         return $"<picture>" +
             $"<source srcset=\"{avifSrcset}\" type=\"image/avif\" sizes=\"{encodedSizes}\">" +
@@ -196,9 +235,26 @@ public sealed class PixaultUrlBuilder
     /// the same way <see cref="Build"/> does.
     /// </summary>
     private string VariantUrl(int width, string ext) =>
-        IsLegacyId(_publicId)
+        SignUrl(IsLegacyId(_publicId)
             ? $"{_baseUrl}/{_project}/{_publicId}/{TransformSegment(width)}.{ext}"
-            : $"{_baseUrl}/{_project}/{TransformSegment(width)}/{_publicId}.{ext}";
+            : $"{_baseUrl}/{_project}/{TransformSegment(width)}/{_publicId}.{ext}");
+
+    private string SignUrl(string url)
+    {
+        if (!_expiresAt.HasValue)
+            return url;
+
+        return Sign(url, _hmacSecret!, _expiresAt.Value);
+    }
+
+    internal static string Sign(string url, string hmacSecret, long expiresAt)
+    {
+        var path = new Uri(url).AbsolutePath;
+        var payload = Encoding.UTF8.GetBytes($"{path}:{expiresAt}");
+        var key = Encoding.UTF8.GetBytes(hmacSecret);
+        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(key, payload));
+        return $"{url}?exp={expiresAt}&sig={signature}";
+    }
 
     private static string Encode(string value) =>
         System.Net.WebUtility.HtmlEncode(value);

@@ -26,4 +26,9 @@ public class PublicIdUrlBuilderTests
     public void MultiParam_and_named_transform_order()
         => Assert.That(B().Transform("gallery").Width(800).Quality(85).Build(),
             Is.EqualTo("https://img.pixault.io/tattoo/t_gallery,w_800,q_85/sunset-beach.auto"));
+
+    [Test]
+    public void TextOverlay_usesCreativePluginSegment()
+        => Assert.That(B().TextOverlay("Summer Sale").Build(),
+            Is.EqualTo("https://img.pixault.io/tattoo/creative_Summer+Sale/sunset-beach.auto"));
 }

@@ -333,6 +333,8 @@ public sealed class NamedTransformDto
     public string? WatermarkId { get; set; }
     public string? WatermarkPosition { get; set; }
     public int? WatermarkOpacity { get; set; }
+    public Dictionary<string, Dictionary<string, string>>? Plugins { get; set; }
+    public HashSet<string> LockedPlugins { get; set; } = [];
     public HashSet<string> LockedParameters { get; set; } = [];
 }
 
@@ -346,6 +348,8 @@ public sealed class NamedTransformSave
     public string? WatermarkId { get; set; }
     public string? WatermarkPosition { get; set; }
     public int? WatermarkOpacity { get; set; }
+    public Dictionary<string, Dictionary<string, string>>? Plugins { get; set; }
+    public HashSet<string>? LockedPlugins { get; set; }
     public HashSet<string>? LockedParameters { get; set; }
 }
 

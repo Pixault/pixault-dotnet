@@ -23,7 +23,7 @@ public sealed class PixaultImageService
     /// <param name="project">The project identifier (e.g., "barber", "tattoo")</param>
     /// <param name="publicId">The unique image identifier</param>
     public PixaultUrlBuilder For(string project, string publicId)
-        => new(_publicUrl, project, publicId);
+        => new(_publicUrl, project, publicId, _options.HmacSecret);
 
     /// <summary>
     /// Creates a URL builder using the default project.
@@ -34,13 +34,14 @@ public sealed class PixaultImageService
         if (string.IsNullOrEmpty(_options.DefaultProject))
             throw new InvalidOperationException("DefaultProject must be configured when using For(publicId) without a project parameter.");
 
-        return new PixaultUrlBuilder(_publicUrl, _options.DefaultProject, publicId);
+        return new PixaultUrlBuilder(_publicUrl, _options.DefaultProject, publicId, _options.HmacSecret);
     }
 
     /// <summary>
     /// Generates a video streaming URL for the specified project and video.
     /// </summary>
-    public string VideoUrl(string project, string videoId, string contentType)
+    public string VideoUrl(
+        string project, string videoId, string contentType, TimeSpan? signedFor = null)
     {
         var ext = contentType switch
         {
@@ -49,6 +50,17 @@ public sealed class PixaultImageService
             "video/quicktime" => "mov",
             _ => "mp4"
         };
-        return $"{_publicUrl}/{project}/{videoId}/video.{ext}";
+        var url = $"{_publicUrl}/{project}/{videoId}/video.{ext}";
+        if (!signedFor.HasValue)
+            return url;
+        if (string.IsNullOrWhiteSpace(_options.HmacSecret))
+            throw new InvalidOperationException(
+                "HmacSecret must be configured before generating a signed video URL.");
+        if (signedFor.Value <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(
+                nameof(signedFor), "Signed URL duration must be greater than zero.");
+
+        var expiresAt = DateTimeOffset.UtcNow.Add(signedFor.Value).ToUnixTimeSeconds();
+        return PixaultUrlBuilder.Sign(url, _options.HmacSecret, expiresAt);
     }
 }

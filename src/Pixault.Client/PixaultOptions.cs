@@ -29,7 +29,7 @@ public sealed class PixaultOptions
     public string? ApiKey { get; set; }
 
     /// <summary>
-    /// HMAC secret for generating signed URLs (for protected originals).
+    /// HMAC secret for generating signed originals, transformations, responsive variants, and videos.
     /// </summary>
     public string? HmacSecret { get; set; }
 }
